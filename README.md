@@ -50,3 +50,7 @@ python scripts/export.py --model yoloe-v8s-seg --num-classes 80   # number of te
 python scripts/export.py --model yoloe-v8s-seg --imgsz 320        # input size (default: 640)
 python scripts/export.py --all                                    # every model
 ```
+
+#### HEF
+
+See [docs/HAILO.md](docs/HAILO.md) to compile the exported ONNX to a `.hef`.
