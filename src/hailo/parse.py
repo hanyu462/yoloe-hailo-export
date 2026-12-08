@@ -18,8 +18,9 @@ import onnx
 HW_ARCHS = ("hailo8", "hailo8l")
 INPUT_NAME = "images"
 
-_BRANCH = re.compile(r"/model\.\d+/cv([235])\.(\d+)/cv\1\.\2\.2/Conv")
-_PROTO = re.compile(r"/model\.\d+/proto/cv3/act/Mul")
+LEVELS = 3  # strides 8, 16, 32
+BRANCHES = ("cv2", "cv3", "cv5")  # box, embedding, mask coefficients (cv4 uses the text embedding: CPU side)
+_FIRST_BOX = "/cv2.0/cv2.0.2/Conv"
 
 
 def find_end_nodes(onnx_path):
@@ -29,12 +30,17 @@ def find_end_nodes(onnx_path):
     Ordered by level (stride 8, 16, 32), each level as box, embedding, mask coefficients;
     the proto node is last. A detection file has no mask coefficient and no proto node.
     """
-    names = [node.name for node in onnx.load(str(onnx_path), load_external_data=False).graph.node]
-    branches = sorted((int(m[2]), int(m[1]), name) for name in names if (m := _BRANCH.fullmatch(name)))
-    ends = [name for _, _, name in branches] + [name for name in names if _PROTO.fullmatch(name)]
-    if not {2, 3} <= {branch for _, branch, _ in branches}:
-        raise ValueError(f"{onnx_path}: no YOLOE head found (expected /model.N/cv2.* and /model.N/cv3.* nodes)")
-    return ends
+    names = {node.name for node in onnx.load(str(onnx_path), load_external_data=False).graph.node}
+
+    # "/model.22/cv2.0/cv2.0.2/Conv" -> head = "/model.22"
+    head = next((name.removesuffix(_FIRST_BOX) for name in names if name.endswith(_FIRST_BOX)), None)
+    if head is None:
+        raise ValueError(f"{onnx_path}: no YOLOE head found (expected a node named /model.N{_FIRST_BOX})")
+
+    # the last Conv of every branch at every level, then the last activation of the proto module
+    candidates = [f"{head}/{cv}.{i}/{cv}.{i}.2/Conv" for i in range(LEVELS) for cv in BRANCHES]
+    candidates.append(f"{head}/proto/cv3/act/Mul")
+    return [name for name in candidates if name in names]
 
 
 def input_shape(onnx_path):
