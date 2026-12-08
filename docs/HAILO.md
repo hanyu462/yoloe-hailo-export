@@ -34,7 +34,6 @@ pip install ~/Downloads/hailo_dataflow_compiler-3.34.0-py3-none-linux_x86_64.whl
 #### Parse
 
 ```bash
-source .venv-hailo/bin/activate
 python scripts/parse.py --onnx onnx/yoloe-v8s.onnx                      # har/yoloe-v8s.har
 python scripts/parse.py --onnx onnx/yoloe-v8s-det.onnx                  # har/yoloe-v8s-det.har (no mask outputs)
 python scripts/parse.py --onnx onnx/yoloe-v8s.onnx --hw-arch hailo8l    # target chip (default: hailo8)
