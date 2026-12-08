@@ -12,7 +12,7 @@ from pathlib import Path
 # 패키지를 설치하지 않아도 실행되도록 src/ 를 import 경로에 넣는다.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from yoloe_static.download import main  # noqa: E402
+from yoloe.download import main  # noqa: E402
 
 if __name__ == "__main__":
     main()

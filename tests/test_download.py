@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from yoloe_static import download
-from yoloe_static.download import WEIGHTS, fetch, fetch_weights, sha256_of
+from yoloe import download
+from yoloe.download import WEIGHTS, fetch, fetch_weights, sha256_of
 
 URL = "https://example.invalid/tiny.pt"
 
@@ -56,8 +56,8 @@ def test_rejects_existing_file_with_wrong_hash(remote, tmp_path):
 def test_module_stands_alone():
     """download 는 torch 나 패키지의 다른 모듈 없이 import 된다."""
     src = Path(download.__file__).resolve().parents[1]
-    code = ("import sys; import yoloe_static.download; "
-            "extra = [m for m in sys.modules if m == 'torch' or (m.startswith('yoloe_static.') and m != 'yoloe_static.download')]; "
+    code = ("import sys; import yoloe.download; "
+            "extra = [m for m in sys.modules if m == 'torch' or (m.startswith('yoloe.') and m != 'yoloe.download')]; "
             "assert not extra, extra")
     subprocess.run([sys.executable, "-c", code], check=True, env={"PYTHONPATH": str(src)})
 

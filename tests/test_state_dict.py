@@ -9,8 +9,8 @@ import pytest
 import torch
 import torch.nn as nn
 
-from yoloe_static import state_dict
-from yoloe_static.state_dict import extract_state_dict, read_checkpoint, read_state_dict, referenced_classes
+from yoloe import state_dict
+from yoloe.state_dict import extract_state_dict, read_checkpoint, read_state_dict, referenced_classes
 
 
 def make_class(monkeypatch, module_name):
@@ -56,7 +56,7 @@ def test_rejects_classes_outside_allowed_packages(monkeypatch, tmp_path):
     model = make_class(monkeypatch, "somewhere.else")()
     path = tmp_path / "ckpt.pt"
     torch.save({"model": model}, path)
-    with pytest.raises(RuntimeError, match="허용 범위 밖"):
+    with pytest.raises(RuntimeError, match="outside the allowed packages"):
         read_state_dict(path)
 
 
@@ -76,15 +76,15 @@ def test_each_step_can_be_used_on_its_own(monkeypatch, tmp_path):
 def test_fails_when_checkpoint_has_no_model(tmp_path):
     path = tmp_path / "ckpt.pt"
     torch.save({"model": None, "epoch": 3}, path)
-    with pytest.raises(RuntimeError, match="모델을 찾지 못했습니다"):
+    with pytest.raises(RuntimeError, match="no model found"):
         read_state_dict(path)
 
 
 def test_module_stands_alone():
     """state_dict 는 패키지의 다른 모듈 없이 import 된다."""
     src = Path(state_dict.__file__).resolve().parents[1]
-    code = ("import sys; import yoloe_static.state_dict; "
-            "extra = [m for m in sys.modules if m.startswith('yoloe_static.') and m != 'yoloe_static.state_dict']; "
+    code = ("import sys; import yoloe.state_dict; "
+            "extra = [m for m in sys.modules if m.startswith('yoloe.') and m != 'yoloe.state_dict']; "
             "assert not extra, extra")
     subprocess.run([sys.executable, "-c", code], check=True, env={"PYTHONPATH": str(src)})
 
@@ -96,7 +96,7 @@ def test_main_prints_summary_and_saves(tmp_path, capsys):
 
     state_dict.main([str(path), "--list", "--save", str(saved)])
     out = capsys.readouterr().out
-    assert "weight [4, 3, 1, 1]" in out and "텐서 2개" in out
+    assert "weight [4, 3, 1, 1]" in out and "2 tensors" in out
     assert all(torch.equal(read_state_dict(saved)[k], v) for k, v in expected.items())
 
     state_dict.main([str(path), "--classes"])
