@@ -40,11 +40,3 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 ```
-
-This installs every package in the table above at the listed version, including the CPU build of `torch`.
-It also installs `pytest`, which runs the tests:
-
-```bash
-pytest                   # no network needed
-pytest -m integration    # downloads the real checkpoints and compares against the original implementations
-```
