@@ -52,6 +52,27 @@ def test_export_models_is_static_and_matches_torch(family, scale, tmp_path):
     assert compare_with_torch(paths["detector"], models.detector, (images, cls_pe)) < 1e-3
 
 
+@pytest.mark.parametrize("family, scale", [(v8, "s"), (v11, "s"), (v26, "n")])
+def test_export_segment_is_static_and_matches_torch(family, scale, tmp_path):
+    torch.manual_seed(0)
+    models = YoloeModels(
+        text_adapter=TextAdapter().eval(),
+        detector=family.YOLOEStaticSegment(scale, NC, IMGSZ).eval().fuse(),
+        embed_dim=EMBED,
+        output_names=("output", "mask_coeff", "proto"),
+    )
+    path = export_models(models, NC, IMGSZ, tmp_path, "m-seg")["detector"]
+
+    assert io_shapes(path)[1] == {
+        "output": [1, 4 + NC, ANCHORS], "mask_coeff": [1, 32, ANCHORS], "proto": [1, 32, IMGSZ // 4, IMGSZ // 4],
+    }
+    check_static(path)
+    assert op_counts(path)["ConvTranspose"] == 1
+    images = torch.rand(1, 3, IMGSZ, IMGSZ)
+    cls_pe = models.text_adapter(torch.randn(1, NC, EMBED))
+    assert compare_with_torch(path, models.detector, (images, cls_pe)) < 1e-3
+
+
 def test_attention_families_have_matmul(tmp_path):
     """v8 has no attention; v11 / v26 do. Kept visible because this is what needs checking on Hailo."""
     counts = {f.__name__: op_counts(export_models(make_models(f, s), NC, IMGSZ, tmp_path, f.__name__)["detector"])

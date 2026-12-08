@@ -1,10 +1,10 @@
 """
-The head and text adapter shared by the three families.
+The heads (detection, segmentation) and the text adapter shared by the three families.
 
 Only the parts of the original head (YOLOESegment / YOLOESegment26) needed for text prompt detection are kept.
 Not built:
   - savpe       visual prompt encoder
-  - proto, cv5  segmentation mask branch
+  - proto, cv5  segmentation mask branch (built only by SegmentHead)
   - reprta      text embedding transform -> split out as TextAdapter
 
 Fixed to make the graph static:
@@ -16,10 +16,13 @@ Fixed to make the graph static:
 import torch
 import torch.nn as nn
 
-from yoloe.models.blocks import DFL, BNContrastiveHead, Conv, DWConv, Residual, SwiGLUFFN, fuse_conv_bn
+from yoloe.models.blocks import (
+    DFL, BNContrastiveHead, Conv, DWConv, Proto, Proto26, Residual, SwiGLUFFN, fuse_conv_bn,
+)
 
 STRIDES = (8, 16, 32)
 EMBED = 512
+NUM_MASKS = 32  # number of mask prototypes, and of mask coefficients per anchor
 TRAIN_NC = 80  # nc the checkpoints were trained with. Sets the width of the class branch.
 
 
@@ -129,3 +132,36 @@ class DetectHead(nn.Module):
         x1y1, x2y2 = anchors - lt, anchors + rb
         dbox = torch.cat(((x1y1 + x2y2) / 2, x2y2 - x1y1), 1) * self.strides  # xywh, in pixels
         return torch.cat((dbox, cls.sigmoid()), 1)
+
+
+class SegmentHead(DetectHead):
+    """
+    DetectHead plus the mask branch. Returns three tensors:
+
+      output      [1, 4 + num_classes, anchors]      same as DetectHead
+      mask_coeff  [1, 32, anchors]                   mask coefficients of each anchor
+      proto       [1, 32, imgsz / 4, imgsz / 4]      mask prototypes
+
+    The mask of one detection is sigmoid(sum over k of mask_coeff[k, anchor] * proto[k]), cropped to its box.
+    That step is left to the caller, like NMS.
+
+      cv5    mask coefficient branch. Same shape as the box branch cv2
+      proto  Proto on the highest resolution feature map (v8, v11),
+             or Proto26 on all three feature maps (v26, multiscale_proto=True)
+    """
+
+    def __init__(self, ch, num_classes, imgsz, reg_max=16, light_cls=False, embed=EMBED,
+                 proto_width=256, multiscale_proto=False):
+        super().__init__(ch, num_classes, imgsz, reg_max, light_cls, embed)
+        c5 = max(ch[0] // 4, NUM_MASKS)
+        self.cv5 = nn.ModuleList(
+            nn.Sequential(Conv(x, c5, 3), Conv(c5, c5, 3), nn.Conv2d(c5, NUM_MASKS, 1)) for x in ch
+        )
+        self.multiscale_proto = multiscale_proto
+        self.proto = Proto26(ch, proto_width, NUM_MASKS) if multiscale_proto else Proto(ch[0], proto_width, NUM_MASKS)
+
+    def forward(self, feats, cls_pe):
+        output = super().forward(feats, cls_pe)
+        mask_coeff = torch.cat([self.cv5[i](x).view(1, NUM_MASKS, -1) for i, x in enumerate(feats)], 2)
+        proto = self.proto(list(feats) if self.multiscale_proto else feats[0])
+        return output, mask_coeff, proto

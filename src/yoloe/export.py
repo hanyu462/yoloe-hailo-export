@@ -145,11 +145,15 @@ def export_models(models, num_classes, imgsz, out_dir, name, opset=OPSET):
 _NAME = re.compile(r"yoloe-(v8|11|26)([a-z])-seg")
 
 
-def export_checkpoint(name, num_classes=10, imgsz=640, weights_dir="weights", out_dir="onnx", opset=OPSET):
+def export_checkpoint(name, num_classes=10, imgsz=640, weights_dir="weights", out_dir="onnx", opset=OPSET,
+                      task="segment"):
     """
     Checkpoint name -> two ONNX files. Runs download -> state_dict -> models -> export.
 
     'yoloe-11s-seg' is written as <out_dir>/yoloe-11s.onnx and <out_dir>/yoloe-11s-text.onnx.
+    The default task="segment" gives three outputs: output, mask_coeff [1, 32, anchors] and
+    proto [1, 32, imgsz / 4, imgsz / 4]. With task="detect" the file is <out_dir>/yoloe-11s-det.onnx
+    and has the first output only. The text adapter file is the same for both.
     Returns {"text_adapter": path, "detector": path}.
     """
     # The other stages are imported here, not at the top, so the functions above stay usable on their own.
@@ -162,8 +166,12 @@ def export_checkpoint(name, num_classes=10, imgsz=640, weights_dir="weights", ou
         raise ValueError(f"unknown model name: {name}")
     family, scale = {"v8": v8, "11": v11, "26": v26}[match[1]], match[2]
     state = read_state_dict(fetch_weights(name, weights_dir))
-    models = family.build(scale, num_classes, imgsz, state)
-    return export_models(models, num_classes, imgsz, out_dir, f"yoloe-{match[1]}{scale}", opset)
+    models = family.build(scale, num_classes, imgsz, state, task=task)
+    stem = f"yoloe-{match[1]}{scale}"
+    paths = export_models(models, num_classes, imgsz, out_dir, stem + ("-det" if task == "detect" else ""), opset)
+    if task == "detect":  # the text adapter does not depend on the task: keep one file name for it
+        paths["text_adapter"] = paths["text_adapter"].replace(Path(out_dir) / f"{stem}-text.onnx")
+    return paths
 
 
 def main(argv=None):
@@ -173,6 +181,9 @@ def main(argv=None):
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--model", choices=sorted(WEIGHTS), help="checkpoint name")
     group.add_argument("--all", action="store_true", help="export every known checkpoint")
+    parser.add_argument("--task", choices=("segment", "detect"), default="segment",
+                        help="segment: boxes, class probabilities and mask outputs; detect: no mask outputs "
+                             "(default: segment)")
     parser.add_argument("--num-classes", type=int, default=10, help="number of text prompts (default: 10)")
     parser.add_argument("--imgsz", type=int, default=640, help="input size, a multiple of 32 (default: 640)")
     parser.add_argument("--weights-dir", default="weights", help="where checkpoints are stored (default: weights)")
@@ -181,7 +192,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     for name in sorted(WEIGHTS) if args.all else [args.model]:
-        export_checkpoint(name, args.num_classes, args.imgsz, args.weights_dir, args.out_dir, args.opset)
+        export_checkpoint(name, args.num_classes, args.imgsz, args.weights_dir, args.out_dir, args.opset, args.task)
 
 
 if __name__ == "__main__":

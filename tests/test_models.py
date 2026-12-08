@@ -85,7 +85,7 @@ def test_build_loads_checkpoint_state(family, inputs):
     detector = make_detector(family)
     with torch.no_grad():
         expected = detector(*inputs)
-        models = family.build("s", NC, IMGSZ, fake_checkpoint_state(family, detector))
+        models = family.build("s", NC, IMGSZ, fake_checkpoint_state(family, detector), task="detect")
         got = models.detector(*inputs)
     assert models.embed_dim == EMBED and models.output_names == ("output",)
     assert not models.detector.training and not models.text_adapter.training
@@ -97,7 +97,7 @@ def test_build_rejects_mismatched_state(family):
     state = fake_checkpoint_state(family, make_detector(family))
     del state["model.0.conv.weight"]
     with pytest.raises(RuntimeError, match="model.0.conv.weight"):
-        family.build("s", NC, IMGSZ, state)
+        family.build("s", NC, IMGSZ, state, task="detect")
 
 
 def test_v26_reads_only_the_one2one_branch():

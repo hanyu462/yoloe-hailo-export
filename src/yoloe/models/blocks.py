@@ -8,7 +8,7 @@ so checkpoint tensors can be loaded by name without renaming.
   basic       Conv, DWConv, Concat
   backbone    Bottleneck, C2f, C3k, C3k2, SPPF
   attention   Attention, PSABlock, C2PSA
-  head        DFL, BNContrastiveHead
+  head        DFL, BNContrastiveHead, Proto, Proto26
   text        SwiGLUFFN, Residual
 
 Which family uses what:
@@ -256,6 +256,44 @@ class BNContrastiveHead(nn.Module):
         x = torch.einsum("bchw,bkc->bkhw", x, w)
         scale = self.logit_scale.exp() if self.scale is None else self.scale
         return x * scale + self.bias
+
+
+class Proto(nn.Module):
+    """
+    Mask prototypes: c2 masks covering the whole image, at twice the resolution of the input feature map.
+
+    A mask of one object is a weighted sum of these, with the weights (mask coefficients) coming from the head.
+    """
+
+    def __init__(self, c1, c_=256, c2=32):
+        super().__init__()
+        self.cv1 = Conv(c1, c_, 3)
+        self.upsample = nn.ConvTranspose2d(c_, c_, 2, 2, 0, bias=True)
+        self.cv2 = Conv(c_, c_, 3)
+        self.cv3 = Conv(c_, c2, 1)
+
+    def forward(self, x):
+        return self.cv3(self.cv2(self.upsample(self.cv1(x))))
+
+
+class Proto26(Proto):
+    """
+    Proto of v26: the lower resolution feature maps are brought to the size of the first one and added to it
+    before the prototypes are computed.
+
+    The original also has a `semseg` branch. It is used only in training and is not built here.
+    """
+
+    def __init__(self, ch, c_=256, c2=32):
+        super().__init__(c_, c_, c2)
+        self.feat_refine = nn.ModuleList(Conv(x, ch[0], 1) for x in ch[1:])
+        self.feat_fuse = Conv(ch[0], c_, 3)
+
+    def forward(self, xs):
+        feat = xs[0]
+        for i, refine in enumerate(self.feat_refine):
+            feat = feat + F.interpolate(refine(xs[i + 1]), scale_factor=2 ** (i + 1), mode="nearest")
+        return super().forward(self.feat_fuse(feat))
 
 
 class SwiGLUFFN(nn.Module):

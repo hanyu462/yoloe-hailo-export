@@ -75,7 +75,7 @@ def test_download_then_state_dict_then_model(name, family_name, scale):
     family = importlib.import_module(f"yoloe.models.{family_name}")
     num_classes, imgsz = 10, 640
     state = read_state_dict(fetch_weights(name, WEIGHTS_DIR))
-    models = family.build(scale, num_classes, imgsz, state)  # loading is strict, so any key mismatch fails here
+    models = family.build(scale, num_classes, imgsz, state, task="detect")  # loading is strict, so any key mismatch fails here
 
     torch.manual_seed(0)
     with torch.no_grad():
