@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "yoloe-static"
+name = "yoloe-hailo-export"
 version = "0.1.0"
-description = "Export YOLOE (text prompt; segmentation or detection) to static ONNX without ultralytics"
+description = "Static ONNX export of YOLOE (text prompt; segmentation or detection) for the Hailo compiler, without ultralytics"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "AGPL-3.0" }
@@ -17,6 +17,9 @@ dependencies = [
     "onnxruntime>=1.23; python_version >= '3.11'",
     "numpy>=1.26",
 ]
+
+[project.urls]
+Repository = "https://github.com/hanyu462/yoloe-hailo-export"
 
 [project.optional-dependencies]
 dev = ["pytest"]
