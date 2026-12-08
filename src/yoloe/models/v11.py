@@ -1,19 +1,19 @@
 """
 YOLOE-11 (text prompt, detection only).
 
-v8 과 다른 점:
-  - backbone 블록이 C2f 대신 C3k2 이고, backbone 끝에 attention 블록(C2PSA)이 하나 있다
-  - head 의 분류 가지가 가벼운 형태(depth-wise Conv)다
-  - 층이 하나 많아 head 가 23 번이다
+Differences from v8:
+  - the backbone block is C3k2 instead of C2f, and the backbone ends with an attention block (C2PSA)
+  - the class branch of the head is the light form (depth-wise Conv)
+  - one more layer, so the head is number 23
 
-s / m / l 은 구조가 같고 SCALES 의 숫자만 다르다. 단, m 과 l 은 모든 C3k2 가 C3k 를 쓴다.
+s / m / l share one structure and differ only in the SCALES numbers, except that in m and l every C3k2 uses C3k.
 """
 
 from yoloe.models.base import StaticDetector, YoloeModels, scaled, upsample
 from yoloe.models.blocks import C2PSA, SPPF, C3k2, Concat, Conv
 from yoloe.models.head import EMBED, DetectHead, TextAdapter
 
-# (depth, width, max_channels) — yoloe-11-seg.yaml 의 scales
+# (depth, width, max_channels) — scales in yoloe-11-seg.yaml
 SCALES = {
     "s": (0.50, 0.50, 1024),
     "m": (0.50, 1.00, 512),
@@ -29,7 +29,7 @@ class YOLOEStaticDetect(StaticDetector):
     def __init__(self, scale="s", num_classes=10, imgsz=640):
         c, n = scaled(SCALES[scale])
         c1, c2, c3, c4, c5 = c(64), c(128), c(256), c(512), c(1024)
-        big = scale in ("m", "l")  # 큰 모델은 모든 C3k2 가 C3k 를 쓴다
+        big = scale in ("m", "l")  # in the larger models every C3k2 uses C3k
         up = upsample
 
         layers = [
@@ -62,7 +62,7 @@ class YOLOEStaticDetect(StaticDetector):
 
 
 def build(scale, num_classes, imgsz, state):
-    """체크포인트 state_dict 로부터 가중치가 들어간 모델 쌍을 만든다 (base.py 의 형식)."""
+    """Build the model pair with weights loaded from a checkpoint state_dict (see base.py for the format)."""
     return YoloeModels(
         text_adapter=TextAdapter().load_checkpoint_state(state, HEAD_INDEX).eval(),
         detector=YOLOEStaticDetect(scale, num_classes, imgsz).load_checkpoint_state(state).eval().fuse(),

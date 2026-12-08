@@ -1,18 +1,18 @@
 """
 YOLOE-v8 (text prompt, detection only).
 
-블록은 blocks.py, head 는 head.py, 실행 뼈대는 base.py 의 것을 쓴다.
-이 파일에는 v8 에만 해당하는 것을 둔다: 크기 설정(SCALES) 과 층 목록.
-s / m / l 은 구조가 같고 SCALES 의 숫자만 다르므로 한 클래스로 만든다.
+Blocks come from blocks.py, the head from head.py, the skeleton from base.py.
+This file holds only what is specific to v8: the scale table (SCALES) and the layer list.
+s / m / l share one structure and differ only in the SCALES numbers, so they are one class.
 
-층 번호는 원본 체크포인트의 state_dict 키(`model.<번호>.`)와 같다. head 는 22 번이다.
+Layer numbers match the state_dict keys of the original checkpoint (`model.<number>.`). The head is number 22.
 """
 
 from yoloe.models.base import StaticDetector, YoloeModels, scaled, upsample
 from yoloe.models.blocks import SPPF, C2f, Concat, Conv
 from yoloe.models.head import EMBED, DetectHead, TextAdapter
 
-# (depth, width, max_channels) — yoloe-v8-seg.yaml 의 scales
+# (depth, width, max_channels) — scales in yoloe-v8-seg.yaml
 SCALES = {
     "s": (0.33, 0.50, 1024),
     "m": (0.67, 0.75, 768),
@@ -59,7 +59,7 @@ class YOLOEStaticDetect(StaticDetector):
 
 
 def build(scale, num_classes, imgsz, state):
-    """체크포인트 state_dict 로부터 가중치가 들어간 모델 쌍을 만든다 (base.py 의 형식)."""
+    """Build the model pair with weights loaded from a checkpoint state_dict (see base.py for the format)."""
     return YoloeModels(
         text_adapter=TextAdapter().load_checkpoint_state(state, HEAD_INDEX).eval(),
         detector=YOLOEStaticDetect(scale, num_classes, imgsz).load_checkpoint_state(state).eval().fuse(),

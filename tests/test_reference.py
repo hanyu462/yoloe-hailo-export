@@ -1,7 +1,7 @@
 """
-실제 가중치로 만든 모델의 출력을 원본 구현의 출력(tests/reference/outputs.npz)과 비교한다.
+Compare the output of models built from real weights with that of the original implementations (tests/reference/outputs.npz).
 
-네트워크와 실제 체크포인트를 쓰므로 기본 실행에서는 빠진다: pytest -m integration
+Uses the network and real checkpoints, so it is excluded from the default run: pytest -m integration
 """
 
 from pathlib import Path
@@ -19,13 +19,13 @@ REFERENCE = np.load(ROOT / "tests" / "reference" / "outputs.npz")
 FAMILIES = {"v8": v8, "11": v11, "26": v26}
 NC, IMGSZ, STEP = 10, 640, 97
 
-# float32 반올림 수준의 차이만 허용한다. box 는 픽셀 단위(0 ~ 640), 클래스는 확률(0 ~ 1).
+# Only float32 rounding-level differences are allowed. Boxes are in pixels (0 ~ 640), classes are probabilities (0 ~ 1).
 BOX_TOLERANCE = 0.1
 CLS_TOLERANCE = 1e-3
 
 
 def family_and_scale(name):
-    """'yoloe-v8s-seg' -> (v8 모듈, 's')"""
+    """'yoloe-v8s-seg' -> (v8 module, 's')"""
     core = name[len("yoloe-"):-len("-seg")]
     return FAMILIES[core[:-1]], core[-1]
 

@@ -1,4 +1,4 @@
-"""state_dict 모듈 테스트. 실제 가중치 대신 같은 형식의 작은 체크포인트를 만들어 쓴다."""
+"""Tests for the state_dict module. Small checkpoints in the same format stand in for real weights."""
 
 import subprocess
 import sys
@@ -14,7 +14,7 @@ from yoloe.state_dict import extract_state_dict, read_checkpoint, read_state_dic
 
 
 def make_class(monkeypatch, module_name):
-    """pickle 이 `module_name.Tiny` 로 기록하도록 가짜 모듈에 클래스를 등록한다."""
+    """Register the class in a fake module so pickle records it as `module_name.Tiny`."""
 
     class Tiny(nn.Module):
         def __init__(self):
@@ -35,7 +35,7 @@ def test_reads_pickled_model_without_its_class(monkeypatch, tmp_path):
     path = tmp_path / "ckpt.pt"
     torch.save({"model": None, "ema": model, "epoch": 3}, path)
     for name in ("ultralytics.nn.fake", "ultralytics.nn", "ultralytics"):
-        monkeypatch.delitem(sys.modules, name)  # 클래스 정의가 없는 환경을 재현
+        monkeypatch.delitem(sys.modules, name)  # reproduce an environment without the class definitions
 
     state = read_state_dict(path)
     assert list(state) == list(model.state_dict())
@@ -81,7 +81,7 @@ def test_fails_when_checkpoint_has_no_model(tmp_path):
 
 
 def test_module_stands_alone():
-    """state_dict 는 패키지의 다른 모듈 없이 import 된다."""
+    """state_dict imports without any other module of the package."""
     src = Path(state_dict.__file__).resolve().parents[1]
     code = ("import sys; import yoloe.state_dict; "
             "extra = [m for m in sys.modules if m.startswith('yoloe.') and m != 'yoloe.state_dict']; "
@@ -100,4 +100,4 @@ def test_main_prints_summary_and_saves(tmp_path, capsys):
     assert all(torch.equal(read_state_dict(saved)[k], v) for k, v in expected.items())
 
     state_dict.main([str(path), "--classes"])
-    assert capsys.readouterr().out.strip() == ""  # 순수 state_dict 는 참조하는 클래스가 없다
+    assert capsys.readouterr().out.strip() == ""  # a plain state_dict refers to no classes

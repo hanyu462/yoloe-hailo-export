@@ -1,12 +1,13 @@
 # yoloe-on-hailo
 
-YOLOE 체크포인트를 내려받고, `ultralytics` 패키지 없이 state_dict 로 읽어 PyTorch 모델로 만든다.
+YOLOE 체크포인트를 내려받고, `ultralytics` 패키지 없이 state_dict 로 읽어 PyTorch 모델로 만든 뒤 정적 ONNX 로 내보낸다.
 
 ```
-이름 --download--> 파일(.pt) --state_dict--> {이름: float32 텐서} --models--> 모델
+이름 --download--> 파일(.pt) --state_dict--> {이름: float32 텐서} --models--> 모델 --export--> .onnx
 ```
 
-`download`, `state_dict`, `models` 는 서로를 import 하지 않는다. 필요한 함수 하나만 가져다 쓸 수 있다.
+`download`, `state_dict`, `models`, `export` 는 서로를 import 하지 않는다. 필요한 함수 하나만 가져다 쓸 수 있다.
+단계를 잇는 것은 `export` 의 명령줄 진입점(`export_checkpoint`, `main`)뿐이고, 호출될 때 나머지를 import 한다.
 
 ## 구조
 
@@ -21,11 +22,14 @@ src/yoloe/
     v8.py          YOLOE-v8  크기 설정과 층 목록 (s, m, l)
     v11.py         YOLOE-11  크기 설정과 층 목록 (s, m, l)
     v26.py         YOLOE-26  크기 설정과 층 목록 (n, s, m, l, x)
+  export.py        모델 -> 정적 ONNX, 결과 검사 (torch, onnx, onnxruntime 사용)
 scripts/
   download.py      체크포인트 받기
   state_dict.py    체크포인트 내용 확인, state_dict 로 저장
+  export.py        체크포인트 이름 -> ONNX 파일 (네 단계를 이어서 실행)
 tests/
 weights/           내려받은 체크포인트 (git 제외)
+onnx/              내보낸 ONNX 파일 (git 제외)
 ```
 
 ## 설치
@@ -107,10 +111,39 @@ NMS 나 상위 k 개 선택은 포함하지 않는다. YOLOE-26 은 head 의 one
 차이는 box 0.05 픽셀 이내, 클래스 확률 2e-4 이내로 float32 반올림 수준이다. 기준값은 `tests/reference/` 에 있다.
 크기(s/m/l)는 구조가 같고 숫자만 달라서 파일을 나누지 않는다.
 
-정적 ONNX export 와 Hailo 컴파일은 아직 여기에 없다. YOLOE-11 과 26 에는 attention 블록(행렬 곱 + softmax)이 있어
-Hailo 컴파일러가 받아주는지 따로 확인해야 한다.
+### 4. export
 
-### 4. 테스트
+```bash
+python scripts/export.py --model yoloe-v8s-seg                    # onnx/yoloe-v8s.onnx, onnx/yoloe-v8s-text.onnx
+python scripts/export.py --model yoloe-26n-seg --num-classes 80 --imgsz 640 --out-dir onnx
+python scripts/export.py --all                                    # 11 개 모델 전부 (약 1.1GB)
+```
+
+```python
+from yoloe.export import export_checkpoint, export_models
+paths = export_checkpoint("yoloe-v8s-seg", num_classes=10, imgsz=640)                           # 이름 하나로 전부
+paths = export_models(models, num_classes=10, imgsz=640, out_dir="onnx", name="yoloe-v8s")   # 만들어 둔 모델로
+```
+
+모델 하나에 파일 두 개가 나온다.
+
+| 파일 | 입력 | 출력 | 실행 위치 |
+|---|---|---|---|
+| `<name>-text.onnx` | `raw_tpe [1, nc, 512]` | `cls_pe [1, nc, 512]` | CPU. 클래스를 정할 때 한 번 |
+| `<name>.onnx` | `images [1, 3, imgsz, imgsz]`, `cls_pe [1, nc, 512]` | `output [1, 4 + nc, anchors]` | Hailo 로 컴파일할 대상 |
+
+내보낸 뒤 두 가지를 검사하고, 어긋나면 중단한다.
+
+- 모든 입출력 차원이 고정된 숫자이고, 그래프에 실행 중 shape 을 계산하는 노드(`Shape`, `Range`, `NonZero` 등)가 없다.
+- ONNX Runtime 으로 실행한 결과와 PyTorch 출력의 최대 차이를 출력한다.
+
+`onnxsim` 같은 후처리 없이 정적 그래프가 나온다. 임의의 모듈 하나를 내보낼 때는 `export_onnx`, `check_static`,
+`compare_with_torch` 를 따로 쓴다.
+
+Hailo 컴파일은 아직 여기에 없다. YOLOE-11 과 26 에는 attention 블록이 있어 그래프에 `MatMul` 과 `Softmax` 가 추가로 나온다.
+Hailo 컴파일러가 받아주는지는 따로 확인해야 한다.
+
+### 5. 테스트
 
 ```bash
 pytest                   # 네트워크 없이 도는 테스트

@@ -5,11 +5,11 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "yoloe-static"
 version = "0.1.0"
-description = "YOLOE 체크포인트 다운로드와 state_dict 읽기"
+description = "Export YOLOE (text prompt, detection) to static ONNX without ultralytics"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "AGPL-3.0" }
-dependencies = ["torch"]
+dependencies = ["torch", "onnx", "onnxruntime"]
 
 [project.optional-dependencies]
 dev = ["pytest"]
@@ -20,5 +20,5 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-m 'not integration'"
-markers = ["integration: 네트워크와 실제 체크포인트를 쓰는 테스트 (pytest -m integration)"]
+markers = ["integration: tests that use the network and real checkpoints (pytest -m integration)"]
 filterwarnings = ["ignore::DeprecationWarning", "ignore::UserWarning"]

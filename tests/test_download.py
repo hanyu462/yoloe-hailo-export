@@ -1,4 +1,4 @@
-"""download 모듈 테스트. 네트워크를 쓰지 않고 가짜 다운로더로 확인한다."""
+"""Tests for the download module. No network: a fake downloader is used."""
 
 import re
 import subprocess
@@ -15,7 +15,7 @@ URL = "https://example.invalid/tiny.pt"
 
 @pytest.fixture
 def remote(monkeypatch, tmp_path):
-    """urlretrieve 를 로컬 파일 복사로 바꾸고, 호출된 URL 목록을 돌려준다."""
+    """Replace urlretrieve with a local file copy and return the list of requested URLs."""
     source = tmp_path / "remote.bin"
     source.write_bytes(b"weights")
     calls = []
@@ -41,7 +41,7 @@ def test_rejects_download_with_wrong_hash(remote, tmp_path):
     dst = tmp_path / "w" / "tiny.pt"
     with pytest.raises(RuntimeError, match="sha256"):
         fetch(URL, "0" * 64, dst)
-    assert not list(dst.parent.iterdir())  # 받다 만 파일을 남기지 않는다
+    assert not list(dst.parent.iterdir())  # no partial file is left behind
 
 
 def test_rejects_existing_file_with_wrong_hash(remote, tmp_path):
@@ -50,11 +50,11 @@ def test_rejects_existing_file_with_wrong_hash(remote, tmp_path):
     dst.write_bytes(b"corrupted")
     with pytest.raises(RuntimeError, match="sha256"):
         fetch(URL, "0" * 64, dst)
-    assert dst.read_bytes() == b"corrupted" and not calls  # 덮어쓰지 않는다
+    assert dst.read_bytes() == b"corrupted" and not calls  # not overwritten
 
 
 def test_module_stands_alone():
-    """download 는 torch 나 패키지의 다른 모듈 없이 import 된다."""
+    """download imports without torch or any other module of the package."""
     src = Path(download.__file__).resolve().parents[1]
     code = ("import sys; import yoloe.download; "
             "extra = [m for m in sys.modules if m == 'torch' or (m.startswith('yoloe.') and m != 'yoloe.download')]; "
@@ -70,7 +70,7 @@ def test_weights_table_is_well_formed():
 
 @pytest.fixture
 def fake_fetch(monkeypatch):
-    """fetch 를 빈 파일 생성으로 바꾸고, 요청된 (url, 경로) 를 기록한다."""
+    """Replace fetch with creating an empty file and record the requested (url, path)."""
     calls = []
 
     def fake(url, sha256, path):
@@ -114,4 +114,4 @@ def test_main_rejects_unknown_model_without_listing_names(fake_fetch, capsys):
     err = capsys.readouterr().err
     assert "unknown model: yolo (see --list for names)" in err
     assert "yoloe-26s-seg" not in err
-    assert not fake_fetch  # 하나라도 틀리면 아무것도 받지 않는다
+    assert not fake_fetch  # one bad name means nothing is downloaded

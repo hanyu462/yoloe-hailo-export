@@ -1,5 +1,5 @@
 """
-체크포인트를 내려받는다. 단독으로 쓸 수 있고 torch 가 필요 없다.
+Download checkpoints. Works on its own and does not need torch.
 
   python scripts/download.py --list
   python scripts/download.py --model yoloe-26s-seg
@@ -9,7 +9,7 @@
 import sys
 from pathlib import Path
 
-# 패키지를 설치하지 않아도 실행되도록 src/ 를 import 경로에 넣는다.
+# Put src/ on the import path so this runs without installing the package.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from yoloe.download import main  # noqa: E402

@@ -1,0 +1,100 @@
+"""Tests for export. No weight files: random-weight models are exported and checked to be static and to match PyTorch."""
+
+import subprocess
+import sys
+
+import pytest
+import torch
+
+pytest.importorskip("onnx")
+pytest.importorskip("onnxruntime")
+
+from yoloe.export import (  # noqa: E402
+    DYNAMIC_OPS, check_static, compare_with_torch, export_models, export_onnx, io_shapes, op_counts,
+)
+from yoloe.models import v8, v11, v26  # noqa: E402
+from yoloe.models.base import YoloeModels  # noqa: E402
+from yoloe.models.head import EMBED, TextAdapter  # noqa: E402
+
+IMGSZ = 160
+NC = 5
+ANCHORS = sum((IMGSZ // s) ** 2 for s in (8, 16, 32))
+
+
+def make_models(family, scale):
+    torch.manual_seed(0)
+    return YoloeModels(
+        text_adapter=TextAdapter().eval(),
+        detector=family.YOLOEStaticDetect(scale, NC, IMGSZ).eval().fuse(),
+        embed_dim=EMBED,
+    )
+
+
+@pytest.mark.parametrize("family, scale", [(v8, "s"), (v11, "s"), (v11, "l"), (v26, "n"), (v26, "l")])
+def test_export_models_is_static_and_matches_torch(family, scale, tmp_path):
+    models = make_models(family, scale)
+    paths = export_models(models, NC, IMGSZ, tmp_path, "m")
+
+    assert paths["text_adapter"] == tmp_path / "m-text.onnx"
+    assert paths["detector"] == tmp_path / "m.onnx"
+    assert io_shapes(paths["text_adapter"]) == ({"raw_tpe": [1, NC, EMBED]}, {"cls_pe": [1, NC, EMBED]})
+    assert io_shapes(paths["detector"]) == (
+        {"images": [1, 3, IMGSZ, IMGSZ], "cls_pe": [1, NC, EMBED]}, {"output": [1, 4 + NC, ANCHORS]},
+    )
+    for path in paths.values():
+        check_static(path)
+        assert not set(op_counts(path)) & DYNAMIC_OPS
+    # must already be folded into a constant, without onnxsim
+    assert "Exp" not in op_counts(paths["detector"])
+
+    images = torch.rand(1, 3, IMGSZ, IMGSZ)
+    cls_pe = models.text_adapter(torch.randn(1, NC, EMBED))
+    assert compare_with_torch(paths["detector"], models.detector, (images, cls_pe)) < 1e-3
+
+
+def test_attention_families_have_matmul(tmp_path):
+    """v8 has no attention; v11 / v26 do. Kept visible because this is what needs checking on Hailo."""
+    counts = {f.__name__: op_counts(export_models(make_models(f, s), NC, IMGSZ, tmp_path, f.__name__)["detector"])
+              for f, s in ((v8, "s"), (v11, "s"), (v26, "n"))}
+    assert "MatMul" not in counts["yoloe.models.v8"]
+    assert counts["yoloe.models.v11"]["MatMul"] == 2
+    assert counts["yoloe.models.v26"]["MatMul"] == 4
+
+
+def test_export_onnx_rejects_dynamic_graph(tmp_path):
+    class DataDependent(torch.nn.Module):
+        def forward(self, x):
+            return torch.nonzero(x)  # the output size depends on the input values
+
+    with pytest.raises(RuntimeError, match="dynamic"):
+        export_onnx(DataDependent(), torch.rand(2, 3, 4), tmp_path / "d.onnx", ["x"], ["y"])
+
+
+def test_export_onnx_restores_training_mode(tmp_path):
+    module = torch.nn.Linear(4, 2).train()
+    export_onnx(module, torch.rand(1, 4), tmp_path / "sub" / "l.onnx", ["x"], ["y"])
+    assert module.training
+    assert (tmp_path / "sub" / "l.onnx").exists()
+
+
+def test_export_is_standalone():
+    """The export module imports none of the other stage modules (download, state_dict, models)."""
+    code = ("import sys; import yoloe.export; "
+            "extra = [m for m in sys.modules if m.startswith('yoloe.') and m != 'yoloe.export']; "
+            "assert not extra, extra")
+    subprocess.run([sys.executable, "-c", code], check=True)
+
+
+def test_export_checkpoint_rejects_unknown_name(tmp_path):
+    from yoloe.export import export_checkpoint
+
+    with pytest.raises(ValueError, match="unknown model name"):
+        export_checkpoint("yoloe-v9s-seg", weights_dir=tmp_path, out_dir=tmp_path)
+    assert not list(tmp_path.iterdir())
+
+
+def test_main_requires_model_or_all():
+    from yoloe.export import main
+
+    with pytest.raises(SystemExit):
+        main([])

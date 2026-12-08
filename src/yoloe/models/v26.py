@@ -1,27 +1,27 @@
 """
 YOLOE-26 (text prompt, detection only).
 
-v11 과 다른 점:
-  - SPPF 의 첫 Conv 에 활성화 함수가 없고 입력을 출력에 더한다
-  - neck 의 C3k2 가 모두 C3k 를 쓰고, 마지막 C3k2(22 번)에는 attention 이 들어간다
-  - head 가 box 거리를 직접 예측한다 (reg_max=1, DFL 없음)
-  - head 의 가지가 두 벌이다
+Differences from v11:
+  - the first Conv of SPPF has no activation, and the input is added to the output
+  - every C3k2 in the neck uses C3k, and the last C3k2 (number 22) contains attention
+  - the head predicts box distances directly (reg_max=1, no DFL)
+  - the head has two sets of branches
 
-head 의 두 벌:
-  체크포인트에는 `cv2/cv3/cv4` (one-to-many, 학습 보조용) 와 `one2one_cv2/cv3/cv4`
-  (one-to-one, 추론용) 가 함께 들어 있다. YOLO26 은 one-to-one 가지를 쓰면 NMS 없이
-  결과를 고를 수 있게 학습되어 있으므로, 여기서는 one-to-one 가지만 읽는다.
-  읽을 때 `one2one_cv2` -> `cv2` 로 이름을 바꿔 공용 DetectHead 에 넣는다.
+The two sets of head branches:
+  The checkpoint holds both `cv2/cv3/cv4` (one-to-many, a training aid) and `one2one_cv2/cv3/cv4`
+  (one-to-one, for inference). YOLO26 is trained so that the one-to-one branch needs no NMS
+  to pick results, so only the one-to-one branch is loaded here.
+  On loading, `one2one_cv2` is renamed to `cv2` to fit the shared DetectHead.
 
-출력은 다른 계열과 같은 [1, 4 + num_classes, anchors], (cx, cy, w, h) + 클래스별 확률이다.
-원본이 그 뒤에 하는 "점수 상위 300 개 고르기" 는 포함하지 않는다.
+The output is the same as the other families: [1, 4 + num_classes, anchors], (cx, cy, w, h) + per-class probabilities.
+The top-300-by-score selection the original does afterwards is not included.
 """
 
 from yoloe.models.base import StaticDetector, YoloeModels, scaled, upsample
 from yoloe.models.blocks import C2PSA, SPPF, C3k2, Concat, Conv
 from yoloe.models.head import EMBED, DetectHead, TextAdapter
 
-# (depth, width, max_channels) — yoloe-26-seg.yaml 의 scales
+# (depth, width, max_channels) — scales in yoloe-26-seg.yaml
 SCALES = {
     "n": (0.50, 0.25, 1024),
     "s": (0.50, 0.50, 1024),
@@ -35,13 +35,13 @@ ONE2ONE = "one2one_"
 
 
 class YOLOEStaticDetect(StaticDetector):
-    # cv2 / cv3 / cv4 는 one-to-many 가지라 쓰지 않는다 (select_state 에서 one-to-one 으로 대체)
+    # cv2 / cv3 / cv4 are the one-to-many branches and are not used (select_state puts one-to-one in their place)
     unused_head_parts = ("savpe", "proto", "cv5", "one2one_cv5", "reprta", "cv2", "cv3", "cv4")
 
     def __init__(self, scale="s", num_classes=10, imgsz=640):
         c, n = scaled(SCALES[scale])
         c1, c2, c3, c4, c5 = c(64), c(128), c(256), c(512), c(1024)
-        big = scale in ("m", "l", "x")  # 큰 모델은 모든 C3k2 가 C3k 를 쓴다
+        big = scale in ("m", "l", "x")  # in the larger models every C3k2 uses C3k
         up = upsample
 
         layers = [
@@ -73,7 +73,7 @@ class YOLOEStaticDetect(StaticDetector):
         super().__init__(layers, head_from=(16, 19, 22), head=head)
 
     def select_state(self, state):
-        """쓰지 않는 가지를 빼고, one-to-one 가지의 이름에서 `one2one_` 을 떼어 cv2 / cv3 / cv4 자리에 넣는다."""
+        """Drop the unused branches and strip `one2one_` from the one-to-one branch names so they land on cv2 / cv3 / cv4."""
         prefix = f"model.{self.head_index}."
         return {
             k.replace(prefix + ONE2ONE, prefix, 1): v for k, v in super().select_state(state).items()
@@ -81,7 +81,7 @@ class YOLOEStaticDetect(StaticDetector):
 
 
 def build(scale, num_classes, imgsz, state):
-    """체크포인트 state_dict 로부터 가중치가 들어간 모델 쌍을 만든다 (base.py 의 형식)."""
+    """Build the model pair with weights loaded from a checkpoint state_dict (see base.py for the format)."""
     return YoloeModels(
         text_adapter=TextAdapter().load_checkpoint_state(state, HEAD_INDEX).eval(),
         detector=YOLOEStaticDetect(scale, num_classes, imgsz).load_checkpoint_state(state).eval().fuse(),

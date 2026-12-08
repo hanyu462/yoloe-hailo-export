@@ -1,4 +1,4 @@
-"""models.v8 / v11 / v26 테스트. 가중치 파일 없이 난수 가중치로 shape, fuse 동치성, 가중치 넣기를 확인한다."""
+"""Tests for models.v8 / v11 / v26. No weight files: random weights check shapes, fuse equivalence and loading."""
 
 import pytest
 import torch
@@ -15,7 +15,7 @@ ALL_SIZES = [(family, scale) for family in FAMILIES for scale in family.SCALES]
 
 
 def randomize_batchnorm(model):
-    """BN 통계가 초기값(mean 0, var 1)이면 fuse 오류가 드러나지 않으므로 난수로 채운다."""
+    """Fill BN statistics with random values; at their defaults (mean 0, var 1) a fuse bug would not show."""
     for m in model.modules():
         if isinstance(m, torch.nn.BatchNorm2d):
             torch.nn.init.uniform_(m.weight, 0.5, 1.5)
@@ -38,10 +38,10 @@ def inputs():
 
 
 def fake_checkpoint_state(family, detector):
-    """원본 체크포인트처럼 reprta 와 안 쓰는 가지의 키가 섞인 state_dict 를 만든다."""
+    """Make a state_dict that, like a real checkpoint, also has reprta and the unused branches."""
     head = f"model.{family.HEAD_INDEX}."
     state = dict(detector.state_dict())
-    if family is v26:  # 체크포인트에서는 추론용 가지가 one2one_ 이름으로 들어 있고, cv2/cv3/cv4 는 다른 가지다
+    if family is v26:  # in the checkpoint the inference branch is named one2one_, and cv2/cv3/cv4 is a different branch
         state = {k.replace(head + "cv", head + "one2one_cv"): v for k, v in state.items()}
         state[head + "cv2.unused"] = torch.zeros(1)
         state[head + "one2one_cv5.unused"] = torch.zeros(1)
@@ -101,11 +101,11 @@ def test_build_rejects_mismatched_state(family):
 
 
 def test_v26_reads_only_the_one2one_branch():
-    """v26 은 one2one_cv2/3/4 를 cv2/3/4 자리에 넣고, 체크포인트의 cv2/3/4 는 버린다."""
+    """v26 loads one2one_cv2/3/4 into cv2/3/4 and drops the checkpoint's own cv2/3/4."""
     detector = make_detector(v26)
     head = f"model.{v26.HEAD_INDEX}."
     state = fake_checkpoint_state(v26, detector)
-    state[head + "cv2.0.0.conv.weight"] = torch.full((1,), 123.0)  # 읽으면 안 되는 가지
+    state[head + "cv2.0.0.conv.weight"] = torch.full((1,), 123.0)  # a branch that must not be loaded
     selected = detector.select_state(state)
     assert set(selected) == set(detector.state_dict())
     assert not any("one2one" in k for k in selected)

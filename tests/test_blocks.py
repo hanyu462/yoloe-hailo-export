@@ -1,4 +1,4 @@
-"""blocks 모듈 테스트. 가중치 파일 없이 난수 가중치로 shape, 키 이름, fuse 동치성을 확인한다."""
+"""Tests for the blocks module. No weight files: random weights check shapes, key names and fuse equivalence."""
 
 import subprocess
 import sys
@@ -16,7 +16,7 @@ from yoloe.models.blocks import (
 
 
 def randomize_batchnorm(model):
-    """BN 통계가 초기값(mean 0, var 1)이면 fuse 오류가 드러나지 않으므로 난수로 채운다."""
+    """Fill BN statistics with random values; at their defaults (mean 0, var 1) a fuse bug would not show."""
     for m in model.modules():
         if isinstance(m, nn.BatchNorm2d):
             nn.init.uniform_(m.weight, 0.5, 1.5)
@@ -26,7 +26,7 @@ def randomize_batchnorm(model):
 
 
 def test_module_stands_alone():
-    """blocks 는 패키지의 다른 모듈 없이 import 된다."""
+    """blocks imports without any other module of the package."""
     src = Path(blocks.__file__).resolve().parents[2]
     code = ("import sys; import yoloe.models.blocks; "
             "extra = [m for m in sys.modules if m.startswith('yoloe.') and m not in ('yoloe.models', 'yoloe.models.blocks')]; "
@@ -35,7 +35,7 @@ def test_module_stands_alone():
 
 
 @pytest.mark.parametrize("block, in_shape, out_shape", [
-    (Conv(8, 16, 3, 2), (1, 8, 32, 32), (1, 16, 16, 16)),       # stride 2 는 해상도를 절반으로
+    (Conv(8, 16, 3, 2), (1, 8, 32, 32), (1, 16, 16, 16)),       # stride 2 halves the resolution
     (Conv(8, 16, 1), (1, 8, 32, 32), (1, 16, 32, 32)),
     (DWConv(8, 8, 3), (1, 8, 16, 16), (1, 8, 16, 16)),
     (Bottleneck(8, 8), (1, 8, 16, 16), (1, 8, 16, 16)),
@@ -69,9 +69,9 @@ def test_contrastive_head_gives_one_map_per_class():
 
 
 def test_dfl_returns_expected_bin():
-    """한 bin 에만 큰 logit 을 주면 그 bin 의 번호가 나온다."""
+    """A large logit on a single bin returns the index of that bin."""
     dfl = DFL(16, 1)
-    dfl.conv.weight.copy_(torch.arange(16.0).view(1, 16, 1, 1))  # 체크포인트에 들어 있는 값과 같은 형태
+    dfl.conv.weight.copy_(torch.arange(16.0).view(1, 16, 1, 1))  # the same form as the values stored in a checkpoint
     x = torch.full((1, 64, 1), -100.0)
     for side, bin_index in enumerate((0, 3, 7, 15)):
         x[0, side * 16 + bin_index, 0] = 100.0
@@ -79,7 +79,7 @@ def test_dfl_returns_expected_bin():
 
 
 def test_key_names_match_checkpoint_layout():
-    """하위 모듈 이름이 원본 체크포인트의 state_dict 키와 같아야 텐서를 그대로 넣을 수 있다."""
+    """Submodule names must match the state_dict keys of the original checkpoint so tensors load as they are."""
     assert list(Conv(3, 8, 3).state_dict()) == [
         "conv.weight", "bn.weight", "bn.bias", "bn.running_mean", "bn.running_var", "bn.num_batches_tracked",
     ]
@@ -108,7 +108,7 @@ def test_fuse_keeps_output_and_removes_batchnorm():
 
 def test_conv_options():
     assert isinstance(Conv(8, 8, act=False).act, nn.Identity)
-    assert DWConv(8, 8, 3).conv.groups == 8  # 채널마다 따로 계산
+    assert DWConv(8, 8, 3).conv.groups == 8  # each channel computed separately
     assert Conv(8, 16, 3, g=4).conv.weight.shape == (16, 2, 3, 3)
 
 
@@ -120,7 +120,7 @@ def test_c3k2_picks_inner_block():
 
 
 def test_fuse_keeps_output_for_grouped_and_unactivated_conv():
-    """groups 가 있거나 활성화 함수가 없는 Conv (attention 블록 안) 도 fuse 전후 출력이 같다."""
+    """Convs with groups or without an activation (inside attention blocks) also give the same output after fuse."""
     torch.manual_seed(0)
     block = C2PSA(128, n=1).eval()
     randomize_batchnorm(block)
