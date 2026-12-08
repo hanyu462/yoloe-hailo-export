@@ -20,7 +20,9 @@ import argparse
 import re
 from pathlib import Path
 
+import numpy as np
 import onnx
+import onnxruntime as ort
 import torch
 
 OPSET = 13
@@ -105,9 +107,6 @@ def check_static(path):
 
 def compare_with_torch(path, module, inputs):
     """Run the ONNX file with onnxruntime and return the max absolute difference from the torch output."""
-    import numpy as np
-    import onnxruntime as ort
-
     inputs = _as_tuple(inputs)
     with torch.no_grad():
         expected = _as_tuple(module(*inputs))
