@@ -5,7 +5,7 @@ import pytest
 
 Image = pytest.importorskip("PIL.Image")  # Pillow comes with the Hailo environment
 
-from hailo.optimize import PAD_VALUE, letterbox, load_calibration  # noqa: E402
+from hailo.optimize import MODEL_SCRIPT, PAD_VALUE, letterbox, load_calibration, model_script  # noqa: E402
 
 
 def test_letterbox_keeps_the_aspect_ratio_and_pads_with_gray():
@@ -30,3 +30,8 @@ def test_load_calibration_takes_the_first_images_by_name(tmp_path):
 def test_load_calibration_needs_enough_images(tmp_path):
     with pytest.raises(ValueError, match="2 images needed, 0 found"):
         load_calibration(tmp_path, imgsz=32, count=2)
+
+
+def test_model_script_sets_the_level_only_when_given():
+    assert model_script() == MODEL_SCRIPT
+    assert model_script(3) == MODEL_SCRIPT + "model_optimization_flavor(optimization_level=3)\n"

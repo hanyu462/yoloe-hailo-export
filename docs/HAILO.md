@@ -63,4 +63,6 @@ python scripts/coco.py --split train    # coco/train2017/ (118287 images, 19 GB)
 python scripts/optimize.py --har har/yoloe-v8s.har                      # har/yoloe-v8s-quantized.har
 python scripts/optimize.py --har har/yoloe-v8s.har --image-dir images   # folder of .jpg images (default: coco/val2017)
 python scripts/optimize.py --har har/yoloe-v8s.har --count 2048         # number of images (default: 1024)
+python scripts/optimize.py --har har/yoloe-v8s.har --level 4            # optimization level 0-4 (default: chosen by the DFC)
+python scripts/optimize.py --har har/yoloe-v8s.har --gpu 1              # GPU index (default: chosen by the DFC)
 ```
