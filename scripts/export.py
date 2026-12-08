@@ -2,7 +2,7 @@
 Download a checkpoint and export it to static ONNX: download -> state_dict -> models -> export.
 
   python scripts/export.py --model yoloe-v8s-seg
-  python scripts/export.py --model yoloe-26n-seg --num-classes 80 --imgsz 640 --out-dir onnx
+  python scripts/export.py --model yoloe-26n-seg --num-classes 80 --imgsz 640 --onnx-dir onnx
   python scripts/export.py --all
 """
 

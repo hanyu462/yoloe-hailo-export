@@ -1,4 +1,5 @@
 .venv/
+.venv-hailo/
 weights/
 __pycache__/
 *.egg-info/

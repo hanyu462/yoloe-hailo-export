@@ -110,7 +110,7 @@ def test_export_checkpoint_rejects_unknown_name(tmp_path):
     from yoloe.export import export_checkpoint
 
     with pytest.raises(ValueError, match="unknown model name"):
-        export_checkpoint("yoloe-v9s-seg", weights_dir=tmp_path, out_dir=tmp_path)
+        export_checkpoint("yoloe-v9s-seg", weights_dir=tmp_path, onnx_dir=tmp_path)
     assert not list(tmp_path.iterdir())
 
 

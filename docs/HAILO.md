@@ -1,16 +1,35 @@
 # ONNX to HEF
 
-Compiling the exported ONNX to a Hailo `.hef` with the Hailo Dataflow Compiler (DFC).
+Compiling the exported ONNX to a `.hef` for Hailo-8 / Hailo-8L with the Hailo Dataflow Compiler (DFC).
 
 ## Dependencies
 
 | Component | Version | Role |
 |---|---|---|
 | x86_64 Linux | Ubuntu 20.04 / 22.04 | host for the DFC (it does not run on the Raspberry Pi) |
-| Python | 3.8 – 3.10 | DFC runtime, in a virtual environment separate from this repository's `.venv` |
-| Hailo Dataflow Compiler | 3.x (Hailo-8 / 8L), 5.x (Hailo-10H) | ONNX → HEF |
-| `graphviz`, `graphviz-dev`, `build-essential` | distro | system packages the DFC needs |
+| Python | 3.10 | DFC runtime |
+| Hailo Dataflow Compiler | 3.34.0 | ONNX → HEF |
 | HailoRT (optional) | compatible with the DFC version | inspecting the built `.hef` (`hailortcli parse-hef`) |
 
-The DFC is not on PyPI. Download the wheel from the [Hailo Developer Zone](https://hailo.ai/developer-zone/) (account required).
-Pick a DFC version whose output the HailoRT on the target device can load.
+## Installation
+
+#### 1. Download the DFC
+
+Download `hailo_dataflow_compiler-3.34.0-py3-none-linux_x86_64.whl` from the
+[Hailo Developer Zone](https://hailo.ai/developer-zone/) (account required).
+
+#### 2. Create the virtual environment
+
+The DFC pins its own versions of `numpy`, `onnx` and `onnxruntime`, so it gets a virtual environment
+separate from `.venv`.
+
+```bash
+python3 -m venv .venv-hailo
+source .venv-hailo/bin/activate
+pip install --upgrade pip
+pip install ~/Downloads/hailo_dataflow_compiler-3.34.0-py3-none-linux_x86_64.whl
+```
+
+```bash
+hailo --version
+```

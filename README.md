@@ -2,14 +2,6 @@
 
 Static ONNX export of YOLOE (text prompt; segmentation, or detection only) for the Hailo compiler, without the `ultralytics` package.
 
-## Architecture
-
-```
-name --download--> checkpoint (.pt) --state_dict--> {name: float32 tensor} --models--> PyTorch model --export--> static .onnx
-```
-
-Each stage is a module under `src/yoloe/` and can be used on its own.
-
 ## Dependencies
 
 | Component | Version | Role |
@@ -19,8 +11,6 @@ Each stage is a module under `src/yoloe/` and can be used on its own.
 | `onnx` | 1.23.2 | checking the exported graph |
 | `onnxruntime` | 1.23.2 | comparing the exported ONNX against PyTorch |
 | `numpy` | 2.2.6 | output comparison |
-
-Python package versions are pinned in `requirements.txt`. `ultralytics` is not required.
 
 ## Installation
 
