@@ -91,6 +91,18 @@ def test_export_onnx_rejects_dynamic_graph(tmp_path):
         export_onnx(DataDependent(), torch.rand(2, 3, 4), tmp_path / "d.onnx", ["x"], ["y"])
 
 
+def test_export_onnx_stores_the_shape_of_every_tensor(tmp_path):
+    import onnx
+
+    models = make_models(v8, "s")
+    path = export_models(models, NC, IMGSZ, tmp_path, "m")["detector"]
+    graph = onnx.load(str(path)).graph
+    known = {v.name for v in list(graph.value_info) + list(graph.output)}
+    produced = {name for node in graph.node for name in node.output}
+    assert produced <= known
+    assert all(d.dim_value > 0 for v in graph.value_info for d in v.type.tensor_type.shape.dim)
+
+
 def test_export_onnx_restores_training_mode(tmp_path):
     module = torch.nn.Linear(4, 2).train()
     export_onnx(module, torch.rand(1, 4), tmp_path / "sub" / "l.onnx", ["x"], ["y"])

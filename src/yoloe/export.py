@@ -54,6 +54,9 @@ def export_onnx(module, inputs, path, input_names, output_names, opset=OPSET):
             )
     finally:
         module.train(was_training)
+    # torch writes shapes for inputs and outputs only. Store the shape of every tensor in between as well,
+    # so viewers such as Netron show them and check_static can look at the whole graph.
+    onnx.save(onnx.shape_inference.infer_shapes(onnx.load(str(path)), strict_mode=True), str(path))
     check_static(path)
     return path
 
@@ -79,7 +82,11 @@ def io_shapes(path):
 
 
 def check_static(path):
-    """Raise RuntimeError if the ONNX file has a dynamic dimension or a shape-computing node."""
+    """
+    Raise RuntimeError if the ONNX file has a dynamic dimension or a shape-computing node.
+
+    Inputs, outputs and every intermediate tensor whose shape is stored in the file are checked.
+    """
     model = onnx.load(str(path))
     onnx.checker.check_model(model)
     inputs, outputs = io_shapes(path)
@@ -87,6 +94,10 @@ def check_static(path):
                     if any(not isinstance(d, int) or d <= 0 for d in shape)}
     if dynamic_dims:
         raise RuntimeError(f"{path}: dynamic dimensions: {dynamic_dims}")
+    dynamic_inner = [v.name for v in model.graph.value_info
+                     if any(not d.dim_value for d in v.type.tensor_type.shape.dim)]
+    if dynamic_inner:
+        raise RuntimeError(f"{path}: dynamic dimensions inside the graph: {dynamic_inner[:5]}")
     dynamic_ops = sorted({n.op_type for n in model.graph.node} & DYNAMIC_OPS)
     if dynamic_ops:
         raise RuntimeError(f"{path}: graph is not static, found nodes: {', '.join(dynamic_ops)}")

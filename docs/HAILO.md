@@ -28,7 +28,3 @@ source .venv-hailo/bin/activate
 pip install --upgrade pip
 pip install ~/Downloads/hailo_dataflow_compiler-3.34.0-py3-none-linux_x86_64.whl
 ```
-
-```bash
-hailo --version
-```
