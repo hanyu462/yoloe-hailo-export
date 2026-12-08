@@ -9,7 +9,6 @@ Compiling the exported ONNX to a `.hef` for Hailo-8 / Hailo-8L with the Hailo Da
 | x86_64 Linux | Ubuntu 20.04 / 22.04 | host for the DFC (it does not run on the Raspberry Pi) |
 | Python | 3.10 | DFC runtime |
 | Hailo Dataflow Compiler | 3.34.0 | ONNX → HEF |
-| HailoRT (optional) | compatible with the DFC version | inspecting the built `.hef` (`hailortcli parse-hef`) |
 
 ## Installation
 
