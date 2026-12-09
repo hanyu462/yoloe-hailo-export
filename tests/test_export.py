@@ -162,3 +162,16 @@ def test_head_constants_reproduce_the_class_probabilities(family, scale, tmp_pat
     lines = [line.split() for line in paths["head"].read_text().splitlines()]
     assert paths["head"] == tmp_path / "m-head.txt"
     assert [float(x) for line in lines for x in line] == pytest.approx([x for level in constants for x in level])
+
+
+def test_text_adapter_torchscript_works_for_any_number_of_classes(tmp_path):
+    """The TorchScript text adapter is what the device runs: the class count is chosen there."""
+    models = make_models(v26, "n")
+    paths = export_models(models, NC, IMGSZ, tmp_path, "m")
+
+    assert paths["text_adapter_ts"] == tmp_path / "m-text.ts"
+    loaded = torch.jit.load(str(paths["text_adapter_ts"]))
+    for count in (1, 3, NC, NC + 5):
+        raw_tpe = torch.randn(1, count, EMBED)
+        with torch.no_grad():
+            assert torch.allclose(loaded(raw_tpe), models.text_adapter(raw_tpe), atol=1e-6)

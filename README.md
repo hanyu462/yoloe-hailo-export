@@ -44,7 +44,7 @@ python scripts/download.py --all                     # every model
 #### Export
 
 ```bash
-python scripts/export.py --model yoloe-v8s-seg                    # onnx/yoloe-v8s.onnx, onnx/yoloe-v8s-text.onnx
+python scripts/export.py --model yoloe-v8s-seg                    # onnx/yoloe-v8s.onnx, onnx/yoloe-v8s-text.onnx (+ -text.ts, -head.txt)
 python scripts/export.py --model yoloe-v8s-seg --task detect      # onnx/yoloe-v8s-det.onnx (no mask outputs)
 python scripts/export.py --model yoloe-v8s-seg --num-classes 80   # number of text prompts (default: 10)
 python scripts/export.py --model yoloe-v8s-seg --imgsz 320        # input size (default: 640)
