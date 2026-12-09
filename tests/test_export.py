@@ -9,6 +9,7 @@ import torch
 pytest.importorskip("onnx")
 pytest.importorskip("onnxruntime")
 
+from yoloe.export import head_constants  # noqa: E402
 from yoloe.export import (  # noqa: E402
     DYNAMIC_OPS, check_static, compare_with_torch, export_models, export_onnx, io_shapes, op_counts,
 )
@@ -41,7 +42,7 @@ def test_export_models_is_static_and_matches_torch(family, scale, tmp_path):
     assert io_shapes(paths["detector"]) == (
         {"images": [1, 3, IMGSZ, IMGSZ], "cls_pe": [1, NC, EMBED]}, {"output": [1, 4 + NC, ANCHORS]},
     )
-    for path in paths.values():
+    for path in (paths["text_adapter"], paths["detector"]):
         check_static(path)
         assert not set(op_counts(path)) & DYNAMIC_OPS
     # must already be folded into a constant, without onnxsim
@@ -131,3 +132,33 @@ def test_main_requires_model_or_all():
 
     with pytest.raises(SystemExit):
         main([])
+
+
+@pytest.mark.parametrize("family, scale", [(v8, "s"), (v11, "s"), (v26, "n")])
+def test_head_constants_reproduce_the_class_probabilities(family, scale, tmp_path):
+    """Embedding before the Hailo cut + text embedding + head constants == class part of the output."""
+    models = make_models(family, scale)
+    for contrastive in models.detector.model[-1].cv4:  # not the values of a fresh module
+        torch.nn.init.normal_(contrastive.bias, -5.0, 1.0)
+        contrastive.fuse_scale()
+    embeddings = []
+    hooks = [c.register_forward_pre_hook(lambda module, args: embeddings.append(args[0]))
+             for c in models.detector.model[-1].cv4]
+    images = torch.rand(1, 3, IMGSZ, IMGSZ)
+    cls_pe = models.text_adapter(torch.randn(1, NC, EMBED))
+    with torch.no_grad():
+        output = models.detector(images, cls_pe)
+    for hook in hooks:
+        hook.remove()
+
+    constants = head_constants(models.detector)
+    assert [stride for stride, _, _ in constants] == [8, 16, 32]
+    probs = [torch.sigmoid(e.flatten(2).transpose(1, 2) @ cls_pe.transpose(1, 2) * s + b)  # [1, cells, NC]
+             for e, (_, s, b) in zip(embeddings, constants)]
+    expected = output[:, 4:, :].transpose(1, 2)
+    assert torch.allclose(torch.cat(probs, 1), expected, atol=1e-5)
+
+    paths = export_models(models, NC, IMGSZ, tmp_path, "m")
+    lines = [line.split() for line in paths["head"].read_text().splitlines()]
+    assert paths["head"] == tmp_path / "m-head.txt"
+    assert [float(x) for line in lines for x in line] == pytest.approx([x for level in constants for x in level])

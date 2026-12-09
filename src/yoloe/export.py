@@ -7,7 +7,8 @@ They know nothing about YOLOE, and importing this module does not import downloa
   export_onnx(module, inputs, path, input_names, output_names)   write one ONNX file
   check_static(path)                                             fail if anything dynamic is left
   compare_with_torch(path, module, inputs)                       max |onnxruntime - torch|
-  export_models(models, num_classes, imgsz, onnx_dir, name)       text adapter + detector pair
+  head_constants(detector)                                       per level (stride, scale, bias) of the class head
+  export_models(models, num_classes, imgsz, onnx_dir, name)       text adapter + detector pair + head constants
 
 Only the command line entry point (export_checkpoint, main) chains the other stages
 (download -> state_dict -> models -> export). It imports them when it is called.
@@ -118,6 +119,27 @@ def compare_with_torch(path, module, inputs):
     return max(float(np.abs(g - e.numpy()).max()) for g, e in zip(got, expected))
 
 
+def head_constants(detector):
+    """
+    Return [(stride, scale, bias)], one entry per level, read from the class head of a detector.
+
+    These are the numbers the part after the Hailo cut needs: with E the 512-channel embedding
+    output of a level and cls_pe the text adapter output,
+        class probabilities = sigmoid(E . cls_pe * scale + bias)
+    """
+    head = next(m for m in detector.modules() if hasattr(m, "cv4") and hasattr(m, "strides"))
+    strides = sorted({int(s) for s in head.strides.flatten().tolist()})
+    return [(stride, c.logit_scale.detach().exp().item(), c.bias.detach().item()) for stride, c in zip(strides, head.cv4)]
+
+
+def write_head_constants(detector, path):
+    """Write head_constants() as text, one line per level: `stride scale bias`."""
+    lines = [f"{stride} {scale:.9g} {bias:.9g}" for stride, scale, bias in head_constants(detector)]
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text("\n".join(lines) + "\n")
+    return Path(path)
+
+
 def export_models(models, num_classes, imgsz, onnx_dir, name, opset=OPSET):
     """
     Export a (text adapter, detector) pair. `models` is what models.<family>.build() returns;
@@ -126,9 +148,10 @@ def export_models(models, num_classes, imgsz, onnx_dir, name, opset=OPSET):
     Writes:
       <onnx_dir>/<name>-text.onnx   raw_tpe [1, num_classes, embed] -> cls_pe [1, num_classes, embed]
       <onnx_dir>/<name>.onnx        images [1, 3, imgsz, imgsz], cls_pe -> output
+      <onnx_dir>/<name>-head.txt    one line per level: stride scale bias (see head_constants)
 
     `num_classes` and `imgsz` must be the values the detector was built with.
-    Returns {"text_adapter": path, "detector": path}.
+    Returns {"text_adapter": path, "detector": path, "head": path}.
     """
     onnx_dir = Path(onnx_dir)
     generator = torch.Generator().manual_seed(0)
@@ -149,6 +172,8 @@ def export_models(models, num_classes, imgsz, onnx_dir, name, opset=OPSET):
         ins, outs = io_shapes(path)
         print(f"[export] {path}: {ins} -> {outs}, max diff vs torch {diff:.1e}")
         paths[key] = path
+    paths["head"] = write_head_constants(models.detector, onnx_dir / f"{name}-head.txt")
+    print(f"[export] {paths['head']}: {paths['head'].read_text().split()}")
     return paths
 
 
@@ -164,7 +189,8 @@ def export_checkpoint(name, num_classes=10, imgsz=640, weights_dir="weights", on
     The default task="segment" gives three outputs: output, mask_coeff [1, 32, anchors] and
     proto [1, 32, imgsz / 4, imgsz / 4]. With task="detect" the file is <onnx_dir>/yoloe-11s-det.onnx
     and has the first output only. The text adapter file is the same for both.
-    Returns {"text_adapter": path, "detector": path}.
+    The head constants are written to <onnx_dir>/yoloe-11s-head.txt.
+    Returns {"text_adapter": path, "detector": path, "head": path}.
     """
     # The other stages are imported here, not at the top, so the functions above stay usable on their own.
     from yoloe.download import fetch_weights
@@ -179,8 +205,9 @@ def export_checkpoint(name, num_classes=10, imgsz=640, weights_dir="weights", on
     models = family.build(scale, num_classes, imgsz, state, task=task)
     stem = f"yoloe-{match[1]}{scale}"
     paths = export_models(models, num_classes, imgsz, onnx_dir, stem + ("-det" if task == "detect" else ""), opset)
-    if task == "detect":  # the text adapter does not depend on the task: keep one file name for it
+    if task == "detect":  # these two do not depend on the task: keep one file name for each
         paths["text_adapter"] = paths["text_adapter"].replace(Path(onnx_dir) / f"{stem}-text.onnx")
+        paths["head"] = paths["head"].replace(Path(onnx_dir) / f"{stem}-head.txt")
     return paths
 
 
