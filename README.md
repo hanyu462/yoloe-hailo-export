@@ -54,3 +54,13 @@ python scripts/export.py --all                                    # every model
 #### HEF
 
 See [docs/HAILO.md](docs/HAILO.md) to compile the exported ONNX to a `.hef`.
+
+## License
+
+[AGPL-3.0](LICENSE). The model definitions follow [Ultralytics](https://github.com/ultralytics/ultralytics) and [YOLOE](https://github.com/THU-MIG/yoloe), both AGPL-3.0.
+
+| Component | License | Note |
+|---|---|---|
+| YOLOE checkpoints (Ultralytics, THU-MIG) | AGPL-3.0 | the exported ONNX / TorchScript / HEF files are derived from them and stay AGPL-3.0 |
+| Hailo Dataflow Compiler | Hailo EULA (proprietary) | not distributed here; install it from the Hailo Developer Zone |
+| COCO images (calibration) | Flickr terms of the individual images | downloaded by the user, not distributed here |
