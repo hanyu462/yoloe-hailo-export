@@ -66,3 +66,10 @@ python scripts/optimize.py --har har/yoloe-v8s.har --count 2048         # number
 python scripts/optimize.py --har har/yoloe-v8s.har --level 4            # optimization level 0-4 (default: chosen by the DFC)
 python scripts/optimize.py --har har/yoloe-v8s.har --gpu 1              # GPU index (default: chosen by the DFC)
 ```
+
+#### Compile
+
+```bash
+python scripts/compile.py --har har/yoloe-v8s-quantized.har                 # hef/yoloe-v8s.hef
+python scripts/compile.py --har har/yoloe-v8s-quantized.har --hef-dir hef   # output folder (default: hef)
+```
